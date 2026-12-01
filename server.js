@@ -1,5 +1,32 @@
 const http = require("node:http");
 
+const http = require("node:http");
+const carrinho = [];
+
+http.createServer((req, res) => {
+  const [caminho] = req.url.split("?");
+
+  if (caminho === "/carrinho" && req.method === "GET") {
+    res.writeHead(200, { "content-type": "application/json" });
+    return res.end(JSON.stringify(carrinho));
+  }
+
+  if (caminho === "/carrinho" && req.method === "POST") {
+    let bruto = "";
+    req.on("data", (pedaco) => { bruto += pedaco; });
+    req.on("end", () => {
+      const texto = JSON.parse(bruto);        
+      carrinho.push(texto);
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ gravado: texto }));
+    });
+    return; 
+  }
+
+  res.writeHead(404, { "content-type": "application/json" });
+  res.end(JSON.stringify({ erro: "rota inexistente" }));
+}).listen(3000);
+
 
 const livros = [
   {
@@ -45,7 +72,9 @@ http.createServer((req , res) => {
             l.autor.toLowerCase().includes(autor.toLowerCase())
         );
 
-    }  if (genero) {
+    }  
+    
+    if (genero) {
         corpo = corpo.filter(l =>
             l.genero.toLowerCase().includes(genero.toLowerCase())
         );
