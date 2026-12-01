@@ -1,32 +1,13 @@
-const http = require("node:http");
 
 const http = require("node:http");
-const carrinho = [];
 
-http.createServer((req, res) => {
-  const [caminho] = req.url.split("?");
+function enviar(res, status, corpo) {
+  res.writeHead(status, {
+    "content-type": "application/json; charset=utf-8"
+  });
 
-  if (caminho === "/carrinho" && req.method === "GET") {
-    res.writeHead(200, { "content-type": "application/json" });
-    return res.end(JSON.stringify(carrinho));
-  }
-
-  if (caminho === "/carrinho" && req.method === "POST") {
-    let bruto = "";
-    req.on("data", (pedaco) => { bruto += pedaco; });
-    req.on("end", () => {
-      const texto = JSON.parse(bruto);        
-      carrinho.push(texto);
-      res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ gravado: texto }));
-    });
-    return; 
-  }
-
-  res.writeHead(404, { "content-type": "application/json" });
-  res.end(JSON.stringify({ erro: "rota inexistente" }));
-}).listen(3000);
-
+  res.end(JSON.stringify(corpo));
+}
 
 const livros = [
   {
@@ -47,81 +28,158 @@ const livros = [
   },
 ];
 
+const carrinho = [];
 
-console.log (livros);
-console.log ("Catálogo com X livros: " + livros.length);
+console.log(livros);
+console.log("Catálogo com X livros: " + livros.length);
 
+http.createServer((req, res) => {
 
-http.createServer((req , res) => {
   const [caminho, query] = req.url.split("?");
   const params = new URLSearchParams(query || "");
 
-    let corpo, status = 200;
+  let corpo, status = 200;
 
-   if (caminho === "/") {
+  // ROTA GET /carrinho
+  if (caminho === "/carrinho" && req.method === "GET") {
+    return enviar(res, 200, carrinho);
+  }
+
+  // ROTA POST /carrinho
+  if (caminho === "/carrinho" && req.method === "POST") {
+
+    let bruto = "";
+
+    req.on("data", (pedaco) => {
+      bruto += pedaco;
+    });
+
+    req.on("end", () => {
+
+      let dados;
+
+      // 1. Validar JSON
+      try {
+        dados = JSON.parse(bruto);
+      } catch (erro) {
+        return enviar(res, 400, {
+          erro: "corpo nao e JSON valido"
+        });
+      }
+
+      // 2. Validar campos obrigatórios
+      if (dados === null || dados.livroId === undefined || dados.livroId === "") {
+        return enviar(res, 400, {
+          erro: "campo livroId ausente"
+        });
+      }
+
+      if (dados.quantidade === undefined) {
+        return enviar(res, 400, {
+          erro: "campo quantidade ausente"
+        });
+      }
+
+      // 3. Verificar se o livro existe
+      const livroEncontrado = livros.find(
+        l => l.id === dados.livroId
+      );
+
+      if (livroEncontrado === undefined) {
+        return enviar(res, 400, {
+          erro: "livro inexistente: " + dados.livroId
+        });
+      }
+
+      // 4. Validar quantidade
+      if (!Number.isInteger(dados.quantidade) || dados.quantidade <= 0) {
+        return enviar(res, 400, {
+          erro: "quantidade deve ser um numero inteiro maior que zero"
+        });
+      }
+
+      // 5. Adicionar ao carrinho
+      const item = {
+        livroId: dados.livroId,
+        quantidade: dados.quantidade
+      };
+
+      carrinho.push(item);
+
+      enviar(res, 201, {
+        item,
+        carrinho
+      });
+
+    });
+
+    return;
+  }
+
+  // ROTA INICIAL
+  if (caminho === "/") {
     console.log("Pedido recebido em: " + req.url);
     corpo = "Bem-vindo a API da XYZ Bookstore!";
+  }
 
-  }else if (caminho === "/livros") {
+  // ROTA /livros
+  else if (caminho === "/livros") {
     console.log("Pedido recebido em: " + req.url);
+
     const autor = params.get("autor");
     const genero = params.get("genero");
 
+    let resultado = livros;
+
     if (autor) {
-        corpo = livros.filter(l =>
-            l.autor.toLowerCase().includes(autor.toLowerCase())
-        );
-
-    }  
-    
-    if (genero) {
-        corpo = corpo.filter(l =>
-            l.genero.toLowerCase().includes(genero.toLowerCase())
-        );
-
-
-    } else {
-        corpo = livros;
+      resultado = resultado.filter(l =>
+        l.autor.toLowerCase().includes(autor.toLowerCase())
+      );
     }
 
-  }else if (caminho.startsWith("/livros/")) {
+    if (genero) {
+      resultado = resultado.filter(l =>
+        l.genero.toLowerCase().includes(genero.toLowerCase())
+      );
+    }
+
+    corpo = resultado;
+  }
+
+  // ROTA /livros/:id
+  else if (caminho.startsWith("/livros/")) {
     console.log("Pedido recebido em: " + req.url);
 
     const id = caminho.split("/")[2];
 
-    const livroEncontrado = livros.find(livro => livro.id === id);
+    const livroEncontrado = livros.find(
+      livro => livro.id === id
+    );
 
     if (livroEncontrado) {
-        corpo = livroEncontrado;
+      corpo = livroEncontrado;
     } else {
-        status = 404;
-        corpo = { erro: "Livro não encontrado" };
+      status = 404;
+      corpo = { erro: "Livro não encontrado" };
     }
-  
+  }
 
-
-  }else if (caminho === "/carrinho") {
-    console.log("Pedido recebido em: " + req.url);
-    corpo = "Rota de carrinho - em construcao.";
-
-
-  }else if (caminho === "/autores") {
+  // ROTA /autores
+  else if (caminho === "/autores") {
     console.log("Pedido recebido em: " + req.url);
     corpo = "Rota de autores - em construcao.";
-
-
-  }else {
-    status = 200;
-    corpo = JSON.stringify({ erro: "rota inexistente" })
-
   }
-   console.log("Pedido recebido em: " + req.url);
 
+  // ROTA INEXISTENTE
+  else {
+    status = 404;
+    corpo = { erro: "rota inexistente" };
+  }
 
-    res.writeHead(200, {"content-type": " application/json; charset=utf-8"});
-    res.end(JSON.stringify(corpo));
-  //console.log("Pedido recebido em: " + req.url);
-  }).listen(3000);
+  console.log("Pedido recebido em: " + req.url);
 
+  enviar(res, status, corpo);
+
+}).listen(3000);
 
 console.log("XYZ Bookstore no ar em http://localhost:3000/livros");
