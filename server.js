@@ -29,6 +29,7 @@ const livros = [
 ];
 
 const carrinho = [];
+const pedidos = [];
 
 console.log(livros);
 console.log("Catálogo com X livros: " + livros.length);
@@ -40,12 +41,25 @@ http.createServer((req, res) => {
 
   let corpo, status = 200;
 
-  // ROTA GET /carrinho
+  // GET /carrinho
   if (caminho === "/carrinho" && req.method === "GET") {
-    return enviar(res, 200, carrinho);
+
+    const itens = carrinho.map(item => {
+      const livro = livros.find(l => l.id === item.livroId);
+
+      return {
+        livroId: item.livroId,
+        titulo: livro.titulo,
+        quantidade: item.quantidade,
+        preco: livro.preco,
+        subtotal: livro.preco * item.quantidade
+      };
+    });
+
+    return enviar(res, 200, itens);
   }
 
-  // ROTA POST /carrinho
+  // POST /carrinho
   if (caminho === "/carrinho" && req.method === "POST") {
 
     let bruto = "";
@@ -58,7 +72,7 @@ http.createServer((req, res) => {
 
       let dados;
 
-      // 1. Validar JSON
+      // Validar JSON
       try {
         dados = JSON.parse(bruto);
       } catch (erro) {
@@ -67,7 +81,7 @@ http.createServer((req, res) => {
         });
       }
 
-      // 2. Validar campos obrigatórios
+      // Validar campos
       if (dados === null || dados.livroId === undefined || dados.livroId === "") {
         return enviar(res, 400, {
           erro: "campo livroId ausente"
@@ -80,7 +94,7 @@ http.createServer((req, res) => {
         });
       }
 
-      // 3. Verificar se o livro existe
+      // Verificar livro
       const livroEncontrado = livros.find(
         l => l.id === dados.livroId
       );
@@ -91,14 +105,14 @@ http.createServer((req, res) => {
         });
       }
 
-      // 4. Validar quantidade
+      // Validar quantidade
       if (!Number.isInteger(dados.quantidade) || dados.quantidade <= 0) {
         return enviar(res, 400, {
           erro: "quantidade deve ser um numero inteiro maior que zero"
         });
       }
 
-      // 5. Adicionar ao carrinho
+      // Adicionar ao carrinho
       const item = {
         livroId: dados.livroId,
         quantidade: dados.quantidade
@@ -116,14 +130,70 @@ http.createServer((req, res) => {
     return;
   }
 
+  // POST /checkout
+  if (caminho === "/checkout" && req.method === "POST") {
+
+    req.on("end", () => {
+
+      // Verificar carrinho vazio
+      if (carrinho.length === 0) {
+        return enviar(res, 400, {
+          erro: "carrinho vazio"
+        });
+      }
+
+      // Montar itens do pedido
+      const itens = carrinho.map(item => {
+        const livro = livros.find(l => l.id === item.livroId);
+
+        return {
+          livroId: item.livroId,
+          titulo: livro.titulo,
+          quantidade: item.quantidade,
+          preco: livro.preco,
+          subtotal: livro.preco * item.quantidade
+        };
+      });
+
+      // Calcular total
+      const total = itens.reduce(
+        (soma, item) => soma + item.subtotal,
+        0
+      );
+
+      // Criar pedido
+      const pedido = {
+        numero: Date.now(),
+        itens,
+        total
+      };
+
+      pedidos.push(pedido);
+
+      // Esvaziar carrinho
+      carrinho.length = 0;
+
+      enviar(res, 200, pedido);
+
+    });
+
+    return;
+  }
+
+  // GET /pedidos
+  if (caminho === "/pedidos" && req.method === "GET") {
+    return enviar(res, 200, pedidos);
+  }
+
   // ROTA INICIAL
   if (caminho === "/") {
     console.log("Pedido recebido em: " + req.url);
     corpo = "Bem-vindo a API da XYZ Bookstore!";
   }
 
-  // ROTA /livros
+  // GET /livros
   else if (caminho === "/livros") {
+
     console.log("Pedido recebido em: " + req.url);
 
     const autor = params.get("autor");
@@ -146,8 +216,9 @@ http.createServer((req, res) => {
     corpo = resultado;
   }
 
-  // ROTA /livros/:id
+  // GET /livros/:id
   else if (caminho.startsWith("/livros/")) {
+
     console.log("Pedido recebido em: " + req.url);
 
     const id = caminho.split("/")[2];
@@ -164,7 +235,7 @@ http.createServer((req, res) => {
     }
   }
 
-  // ROTA /autores
+  // GET /autores
   else if (caminho === "/autores") {
     console.log("Pedido recebido em: " + req.url);
     corpo = "Rota de autores - em construcao.";
