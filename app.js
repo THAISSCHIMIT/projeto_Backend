@@ -1,4 +1,3 @@
-
 const express = require("express");
 
 const app = express();
@@ -19,11 +18,35 @@ const livros = [
     descricao: "Receitas para quem queimou a primeira.",
     preco: 29.5,
     genero: "Culinária"
-  },
+  }
 ];
 
+// Listar livros
 app.get("/livros", (req, res) => {
   res.json(livros);
+});
+
+app.get("/livros", (req, res) => {
+
+  const autor = req.query.autor;
+
+  if (autor) {
+    const resultado = livros.filter(l =>
+      l.autor.toLowerCase().includes(autor.toLowerCase())
+    );
+
+    return res.json(resultado);
+  }
+
+  res.json(livros);
+
+});
+
+// Rota inexistente
+app.use((req, res) => {
+  res.status(404).json({
+    erro: "rota inexistente"
+  });
 });
 
 app.listen(3000, () => {
